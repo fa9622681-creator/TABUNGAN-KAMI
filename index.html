@@ -51,7 +51,7 @@ let transactions = JSON.parse(localStorage.getItem('transactions')) || {};
 
 // AUTO BUAT AKUN ADMIN PERTAMA KALI
 if(users.length === 0){
-    users.push({username:'admin',email:'admin@admin.com',phone:'6283150082285',password:'FADHIL123',role:'ADMIN',created:new Date().toLocaleDateString()});
+    users.push({username:'admin1',email:'admin@admin.com',phone:'6283150082285',password:'FADHIL123',role:'ADMIN',created:new Date().toLocaleDateString()});
     transactions['admin'] = [];
     localStorage.setItem('users',JSON.stringify(users));
     localStorage.setItem('transactions',JSON.stringify(transactions));
