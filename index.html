@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tabunganku V3 Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+    :root{
+        --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8;
+        --green:#22c55e; --red:#ef4444; --blue:#3b82f6; --yellow:#eab308;
+    }
+    *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif}
+    body{background:var(--bg);color:var(--text);padding-bottom:80px}
+  .container{max-width:700px;margin:auto;padding:15px}
+  .card{background:var(--card);padding:15px;border-radius:12px;margin-bottom:15px;box-shadow:0 4px 6px rgba(0,0,0,0.2)}
+  .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+  .header h1{color:var(--green);font-size:20px}
+    button{padding:10px 14px;border:none;border-radius:8px;font-weight:600;cursor:pointer;transition:0.2s}
+    button:hover{opacity:0.8}
+  .btn-green{background:var(--green);color:#000;width:100%;margin-top:10px}
+  .btn-red{background:var(--red);color:#fff}
+  .btn-blue{background:var(--blue);color:#fff}
+  .btn-yellow{background:var(--yellow);color:#000;width:100%;margin-top:10px}
+    input,select{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:var(--text)}
+  .nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);display:flex;justify-content:space-around;padding:10px 0;border-top:1px solid #334155}
+  .nav button{background:none;color:var(--muted);font-size:12px}
+  .nav button.active{color:var(--green)}
+    table{width:100%;font-size:12px;border-collapse:collapse}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid #334155}
+  .masuk{color:var(--green);font-weight:600}.keluar{color:var(--red);font-weight:600}
+  .admin-banner{background:var(--blue);padding:10px;border-radius:8px;text-align:center;font-weight:700;margin-bottom:15px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat-card{text-align:center}
+  .stat-card h3{font-size:14px;color:var(--muted)}
+  .stat-card p{font-size:18px;font-weight:700}
+  .toast{position:fixed;top:20px;right:20px;background:var(--card);padding:12px;border-radius:8px;display:none;z-index:999;border-left:4px solid var(--green)}
+  .error{color:var(--red);font-size:12px;margin-bottom:5px}
+</style>
+</head>
+<body>
+<div class="container" id="app"></div>
+<div class="nav" id="nav"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// DATABASE SIMULASI DI LOCALSTORAGE
+let currentUser = JSON.parse(sessionStorage.getItem('currentUser'));
+let users = JSON.parse(localStorage.getItem('users')) || [];
+let transactions = JSON.parse(localStorage.getItem('transactions')) || {};
+
+// AUTO BUAT AKUN ADMIN PERTAMA KALI
+if(users.length === 0){
+    users.push({username:'admin',email:'admin@admin.com',phone:'6283150082285',password:'admin123',role:'ADMIN',created:new Date().toLocaleDateString()});
+    transactions['admin'] = [];
+    localStorage.setItem('users',JSON.stringify(users));
+    localStorage.setItem('transactions',JSON.stringify(transactions));
+}
+
+function showToast(msg, type='sukses'){
+    const t=document.getElementById('toast');
+    t.innerText=msg;
+    t.style.borderLeftColor = type==='error'?'var(--red)':'var(--green)';
+    t.style.display='block';
+    setTimeout(()=>t.style.display='none',3000);
+}
+function saveData(){ localStorage.setItem('users',JSON.stringify(users)); localStorage.setItem('transactions',JSON.stringify(transactions)); }
+function formatRp(angka){ return 'Rp ' + angka.toLocaleString('id-ID') }
+
+// ROUTING UTAMA
+function render(){
+    if(!currentUser) return renderLogin();
+    if(currentUser.role==='ADMIN') return renderAdminDashboard();
+    renderUserDashboard();
+}
+
+// HALAMAN LOGIN & REGISTER
+function renderLogin(){
+    document.getElementById('nav').innerHTML='';
+    document.getElementById('app').innerHTML=`
+    <div class="card">
+        <h2 style="text-align:center;color:var(--green)">💰 Tabunganku</h2>
+        <input id="loginUser" placeholder="Username atau Email">
+        <input id="loginPass" type="password" placeholder="Password">
+        <button class="btn-green" onclick="login()">Login</button>
+        <p style="margin-top:10px;text-align:center">Belum punya akun? <a href="#" onclick="renderRegister()" style="color:var(--blue)">Daftar</a></p>
+        <p style="font-size:12px;color:var(--muted);margin-top:10px">Akun Admin Default: admin / admin123</p>
+    </div>`;
+}
+function renderRegister(){
+    document.getElementById('app').innerHTML=`
+    <div class="card">
+        <h2>Register</h2>
+        <input id="regUser" placeholder="Username">
+        <input id="regEmail" placeholder="Email">
+        <input id="regPhone" placeholder="No HP contoh: 0812...">
+        <input id="regPass" type="password" placeholder="Password min 6 karakter">
+        <input id="regPass2" type="password" placeholder="Ulangi Password">
+        <button class="btn-green" onclick="register()">Daftar</button>
+        <p style="margin-top:10px;text-align:center"><a href="#" onclick="renderLogin()" style="color:var(--blue)">Sudah punya akun? Login</a></p>
+    </div>`;
+}
+function register(){
+    let u=document.getElementById('regUser').value.trim();
+    let e=document.getElementById('regEmail').value.trim();
+    let p=document.getElementById('regPhone').value.trim();
+    let pw=document.getElementById('regPass').value;
+    let pw2=document.getElementById('regPass2').value;
+    if(!u||!e||!p||!pw) return showToast('Semua kolom wajib diisi','error');
+    if(users.find(x=>x.username===u)) return showToast('Username sudah dipakai','error');
+    if(!e.includes('@')||!e.includes('.')) return showToast('Format email tidak valid','error');
+    if(p.length<10||isNaN(p)) return showToast('No HP minimal 10 angka','error');
+    if(pw.length<6) return showToast('Password minimal 6 karakter','error');
+    if(pw!==pw2) return showToast('Password tidak sama','error');
+    let role = u==='admin'?'ADMIN':'USER';
+    users.push({username:u,email:e,phone:p,password:pw,role,created:new Date().toLocaleDateString()});
+    transactions[u]=[];
+    saveData(); showToast('Registrasi Berhasil!'); renderLogin();
+}
+function login(){
+    let u=document.getElementById('loginUser').value.trim();
+    let pw=document.getElementById('loginPass').value;
+    let user = users.find(x=>(x.username===u||x.email===u)&&x.password===pw);
+    if(!user) return showToast('Username/Email atau Password salah','error');
+    currentUser=user; sessionStorage.setItem('currentUser',JSON.stringify(user)); render();
+}
+function logout(){ sessionStorage.removeItem('currentUser'); currentUser=null; render(); }
+
+// FITUR USER BIASA
+function getUserTrans(){ return transactions[currentUser.username] || []; }
+function hitungSaldo(username=currentUser.username){
+    return (transactions[username]||[]).reduce((t,i)=>i.jenis==='masuk'?t+i.jumlah:t-i.jumlah,0);
+}
+function renderUserDashboard(){
+    let userTrans = getUserTrans();
+    let saldo = hitungSaldo();
+    let masuk = userTrans.filter(i=>i.jenis==='masuk').reduce((t,i)=>t+i.jumlah,0);
+    let keluar = userTrans.filter(i=>i.jenis==='keluar').reduce((t,i)=>t+i.jumlah,0);
+    let tujuan = [...new Set(userTrans.filter(i=>i.jenis==='masuk').map(i=>i.tujuan))];
+
+    document.getElementById('nav').innerHTML=`
+        <button class="active" onclick="renderUserDashboard()">🏠 Dashboard</button>
+        <button onclick="renderTransaksi()">💸 Transaksi</button>
+        <button onclick="renderRiwayat()">📜 Riwayat</button>
+        <button onclick="renderProfil()">👤 Profil</button>`;
+
+    document.getElementById('app').innerHTML=`
+    <div class="header"><h1>Halo, ${currentUser.username}</h1><button class="btn-red" onclick="logout()">Logout</button></div>
+    <div class="stats">
+        <div class="card stat-card"><h3>Total Saldo</h3><p class="masuk">${formatRp(saldo)}</p></div>
+        <div class="card stat-card"><h3>Total Masuk</h3><p class="masuk">${formatRp(masuk)}</p></div>
+        <div class="card stat-card"><h3>Total Keluar</h3><p class="keluar">${formatRp(keluar)}</p></div>
+        <div class="card stat-card"><h3>Tujuan Nabung</h3><p>${tujuan.length}</p></div>
+    </div>`;
+}
+function renderTransaksi(){
+    let tujuan = [...new Set(getUserTrans().filter(i=>i.jenis==='masuk').map(i=>i.tujuan))];
+    document.getElementById('app').innerHTML=`
+    <div class="card"><h3>➕ Uang Masuk</h3>
+        <input id="tujuanMasuk" placeholder="Nama Tujuan: Beli HP, Liburan">
+        <input id="jumlahMasuk" type="number" placeholder="Jumlah">
+        <button class="btn-green" onclick="addTrans('masuk')">Simpan</button>
+    </div>
+    <div class="card"><h3>➖ Uang Keluar</h3>
+        <select id="tujuanKeluar"><option value="">Pilih Tujuan</option>${tujuan.map(t=>`<option>${t}</option>`).join('')}</select>
+        <input id="jumlahKeluar" type="number" placeholder="Jumlah">
+        <button class="btn-red" onclick="addTrans('keluar')">Ambil</button>
+    </div>`;
+}
+function addTrans(jenis){
+    let tujuan = jenis==='masuk'?document.getElementById('tujuanMasuk').value:document.getElementById('tujuanKeluar').value;
+    let jumlah = parseInt(jenis==='masuk'?document.getElementById('jumlahMasuk').value:document.getElementById('jumlahKeluar').value);
+    if(!tujuan||!jumlah||jumlah<=0) return showToast('Isi semua kolom dengan benar','error');
+    let userTrans = getUserTrans();
+    let saldoTujuan = userTrans.filter(i=>i.tujuan===tujuan).reduce((t,i)=>i.jenis==='masuk'?t+i.jumlah:t-i.jumlah,0);
+    if(jenis==='keluar'&&jumlah>saldoTujuan) return showToast(`Saldo tujuan ${tujuan} hanya ${formatRp(saldoTujuan)}`,'error');
+    transactions[currentUser.username].push({tgl:new Date().toLocaleString(),jenis,tujuan,jumlah});
+    saveData(); showToast('Transaksi Berhasil'); renderUserDashboard();
+}
+function renderRiwayat(){
+    let userTrans = getUserTrans().reverse();
+    document.getElementById('app').innerHTML=`
+    <div class="card"><h3>Riwayat Transaksi</h3>
+    <table><tr><th>Tanggal</th><th>Jenis</th><th>Tujuan</th><th>Jumlah</th></tr>
+    ${userTrans.length===0?'<tr><td colspan=4>Belum ada transaksi</td></tr>':
+    userTrans.map(i=>`<tr><td>${i.tgl}</td><td class="${i.jenis}">${i.jenis}</td><td>${i.tujuan}</td><td class="${i.jenis}">${i.jenis==='masuk'?'+':'-'}${formatRp(i.jumlah)}</td></tr>`).join('')}
+    </table></div>`;
+}
+function renderProfil(){
+    document.getElementById('app').innerHTML=`
+    <div class="card"><h3>Profil Saya</h3>
+        <p><b>Username:</b> ${currentUser.username}</p>
+        <p><b>Email:</b> ${currentUser.email}</p>
+        <p><b>No HP:</b> ${currentUser.phone}</p>
+        <p><b>Tanggal Daftar:</b> ${currentUser.created}</p>
+        <button class="btn-yellow" onclick="window.open('https://wa.me/6283150082285?text=Halo%20Admin%20saya%20${currentUser.username}%20mengalami%20masalah%20di%20aplikasi%20Tabunganku')">📞 Lapor Masalah ke Admin</button>
+    </div>`;
+}
+
+// FITUR KHUS ADMIN
+function renderAdminDashboard(){
+    document.getElementById('nav').innerHTML=`<button class="active" onclick="renderAdminDashboard()">👑 Panel Admin</button><button onclick="logout()">Logout</button>`;
+    let totalSaldo = users.reduce((t,u)=>t+hitungSaldo(u.username),0);
+    let totalTrans = Object.values(transactions).flat().length;
+    document.getElementById('app').innerHTML=`
+    <div class="admin-banner">ANDA LOGIN SEBAGAI ADMIN</div>
+    <div class="stats">
+        <div class="card stat-card"><h3>Total User</h3><p>${users.filter(u=>u.role==='USER').length}</p></div>
+        <div class="card stat-card"><h3>Saldo Semua</h3><p>${formatRp(totalSaldo)}</p></div>
+        <div class="card stat-card"><h3>Total Transaksi</h3><p>${totalTrans}</p></div>
+    </div>
+    <div class="card"><h3>Manajemen User</h3>
+    <table><tr><th>Username</th><th>Email</th><th>Saldo</th><th>Aksi</th></tr>
+    ${users.filter(u=>u.role==='USER').map(u=>{
+        let saldo = hitungSaldo(u.username);
+        return `<tr><td>${u.username}</td><td>${u.email}</td><td>${formatRp(saldo)}</td>
+        <td><button class="btn-red" onclick="hapusUser('${u.username}')">Hapus</button></td></tr>`
+    }).join('')}</table></div>
+    <div class="card"><h3>Bahaya</h3><button class="btn-red" onclick="if(confirm('YAKIN RESET SEMUA DATA?')){localStorage.clear();location.reload()}">RESET SEMUA DATA</button></div>`;
+}
+function hapusUser(u){ if(confirm(`YAKIN HAPUS USER ${u}? SEMUA DATA AKAN HILANG`)){ users=users.filter(x=>x.username!==u); delete transactions[u]; saveData(); showToast(`User ${u} dihapus`); renderAdminDashboard(); } }
+
+render(); // JALANKAN PERTAMA KALI
+</script>
+</body>
+</html>
